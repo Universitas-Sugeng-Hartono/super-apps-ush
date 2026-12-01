@@ -171,7 +171,7 @@ class SiakadSyncService
 
         DB::beginTransaction();
         try {
-            $defaultLecturerId = User::whereIn('role', ['admin', 'superadmin', 'masteradmin'])->value('id') ?? 1;
+            $defaultLecturerId = $this->resolveDefaultLecturerId();
             $defaultPasswordHash = Hash::make('12345678');
 
             foreach ($candidates as $row) {
@@ -308,7 +308,7 @@ class SiakadSyncService
 
         DB::beginTransaction();
         try {
-            $defaultLecturerId = User::whereIn('role', ['admin', 'superadmin', 'masteradmin'])->value('id') ?? 1;
+            $defaultLecturerId = $this->resolveDefaultLecturerId();
             $defaultPasswordHash = Hash::make('12345678');
 
             foreach ($candidates as $row) {
@@ -482,6 +482,11 @@ class SiakadSyncService
             }
         }
 
+        $matchedLecturerId = $this->matchLecturerFromPayload($row);
+        if ($matchedLecturerId !== null && (int) $student->id_lecturer !== $matchedLecturerId) {
+            $updateData['id_lecturer'] = $matchedLecturerId;
+        }
+
         return $updateData;
     }
 
@@ -543,14 +548,17 @@ class SiakadSyncService
             $history[(string) $semester] = (float) $ipk;
         }
 
+        $prodi = $prodiFormatted !== '-' ? $prodiFormatted : 'Bisnis Digital';
+        $lecturerId = $this->resolveLecturerId($row, $prodi, $defaultLecturerId);
+
         return [
-            'id_lecturer'          => $defaultLecturerId,
+            'id_lecturer'          => $lecturerId,
             'nama_lengkap'         => $nama,
             'nim'                  => $nim,
             'password'             => $defaultPasswordHash,
             'angkatan'             => $angkatan,
             'periode_masuk'        => $periodeMasuk,
-            'program_studi'        => $prodiFormatted !== '-' ? $prodiFormatted : 'Bisnis Digital',
+            'program_studi'        => $prodi,
             'status'               => $status,
             'semester'             => $semester,
             'ipk'                  => $ipk,
@@ -570,6 +578,63 @@ class SiakadSyncService
             'is_edited'            => 1,
             'tanggal_masuk'        => $tanggalMasuk,
         ];
+    }
+
+    /**
+     * Resolve default lecturer ID (prioritize regular admin/lecturer over superadmin).
+     */
+    private function resolveDefaultLecturerId(): int
+    {
+        return (int) (
+            User::where('role', 'admin')->value('id')
+            ?? User::whereIn('role', ['admin', 'superadmin', 'masteradmin'])->value('id')
+            ?? 1
+        );
+    }
+
+    /**
+     * Match lecturer ID strictly from SIAKAD payload (NIDN/NUPTK or name).
+     */
+    private function matchLecturerFromPayload(object $row): ?int
+    {
+        foreach (['nidn_pa', 'nidn_dosen_pa', 'nidn_advisor'] as $nidnField) {
+            if (!empty($row->{$nidnField})) {
+                $matched = User::where('NIDNorNUPTK', trim((string) $row->{$nidnField}))->value('id');
+                if ($matched) {
+                    return (int) $matched;
+                }
+            }
+        }
+
+        foreach (['dosen_pa', 'nama_dosen_pa', 'academic_advisor', 'advisor_name'] as $nameField) {
+            if (!empty($row->{$nameField})) {
+                $advisorName = trim((string) $row->{$nameField});
+                $matched = User::where('name', $advisorName)->value('id')
+                    ?? User::where('name', 'like', '%' . $advisorName . '%')->value('id');
+                if ($matched) {
+                    return (int) $matched;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Resolve lecturer ID for a new student from SIAKAD payload or study program.
+     */
+    private function resolveLecturerId(object $row, string $prodi, int $fallbackLecturerId): int
+    {
+        $matched = $this->matchLecturerFromPayload($row);
+        if ($matched !== null) {
+            return $matched;
+        }
+
+        $prodiLecturerId = User::where('role', 'admin')
+            ->where('program_studi', $prodi)
+            ->value('id');
+
+        return (int) ($prodiLecturerId ?? $fallbackLecturerId);
     }
 
     private function resolveSemester(object $row): ?int
