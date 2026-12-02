@@ -148,7 +148,12 @@ class StudentAmbassadorController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        $lecturerId = $request->id_lecturer ?: (User::whereIn('role', ['admin', 'superadmin', 'masteradmin'])->value('id') ?? 1);
+        $lecturerId = $request->id_lecturer ?: (
+            User::where('role', 'admin')->where('program_studi', $request->program_studi)->value('id')
+            ?? User::where('role', 'admin')->value('id')
+            ?? User::whereIn('role', ['admin', 'superadmin', 'masteradmin'])->value('id')
+            ?? 1
+        );
         $beasiswa = $request->beasiswa;
         if (filled($beasiswa)) {
             $beasiswa = trim((string) $beasiswa);
