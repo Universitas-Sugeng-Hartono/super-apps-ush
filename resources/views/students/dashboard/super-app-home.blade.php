@@ -111,8 +111,9 @@
                         default => 'active'
                     };
                 @endphp
-                <a href="{{ $menu->menu_url }}" 
-                   target="{{ $menu->target ?? '_self' }}"
+                <a href="{{ !empty($menu->is_locked_ta) ? 'javascript:void(0)' : $menu->menu_url }}" 
+                   target="{{ !empty($menu->is_locked_ta) ? '_self' : ($menu->target ?? '_self') }}"
+                   @if(!empty($menu->is_locked_ta)) onclick="openLockedFinalProjectModal()" @endif
                    class="menu-card">
                     <div class="menu-icon" style="background: {{ $iconColor }};">
                         @if($menu->icon)
@@ -180,6 +181,43 @@
             @endforelse
         </div>
     </div>
+
+    <!-- Pop-up Akses Tugas Akhir Terkunci -->
+    <div id="lockedFinalProjectModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; align-items:center; justify-content:center; padding:16px;">
+        <div style="background:#fff; border-radius:18px; max-width:420px; width:100%; padding:24px; text-align:center; box-shadow:0 20px 50px rgba(0,0,0,0.2);">
+            <div style="width:60px; height:60px; border-radius:50%; background:#FFF3E0; color:#F57C00; display:inline-flex; align-items:center; justify-content:center; font-size:28px; margin-bottom:14px;">
+                <i class="bi bi-lock-fill"></i>
+            </div>
+            <h4 style="margin:0 0 8px; font-weight:700; color:#1E293B; font-size:18px;">Menu Tugas Akhir Terkunci</h4>
+            <p id="lockedFinalProjectMessage" style="margin:0 0 20px; color:#64748B; font-size:14px; line-height:1.5;">
+                Akses menu Tugas Akhir Anda belum dibuka. Silakan hubungi Admin atau Kaprodi untuk membuka akses.
+            </p>
+            <button type="button" onclick="closeLockedFinalProjectModal()" style="background:linear-gradient(135deg, #FF9800, #F57C00); color:#fff; border:none; border-radius:10px; padding:10px 24px; font-weight:600; font-size:14px; cursor:pointer; width:100%;">
+                Mengerti
+            </button>
+        </div>
+    </div>
+
+    <script>
+        function openLockedFinalProjectModal(customMsg) {
+            const modal = document.getElementById('lockedFinalProjectModal');
+            if (customMsg) {
+                document.getElementById('lockedFinalProjectMessage').textContent = customMsg;
+            }
+            modal.style.display = 'flex';
+        }
+        function closeLockedFinalProjectModal() {
+            document.getElementById('lockedFinalProjectModal').style.display = 'none';
+        }
+        document.getElementById('lockedFinalProjectModal')?.addEventListener('click', function (e) {
+            if (e.target === this) closeLockedFinalProjectModal();
+        });
+        @if(session('error'))
+        document.addEventListener('DOMContentLoaded', function () {
+            openLockedFinalProjectModal(@json(session('error')));
+        });
+        @endif
+    </script>
 @endsection
 
 @push('css')

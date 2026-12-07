@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\FinalProject;
 
+use App\Http\Controllers\Admin\FinalProject\Concerns\ScopesByProdi;
 use App\Http\Controllers\Controller;
 use App\Models\FinalProjectDocument;
 use App\Models\User;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\Storage;
 
 class DocumentReviewController extends Controller
 {
+    use ScopesByProdi;
+
     private function canManageAll(): bool
     {
         $role = User::normalizeRole(auth()->user()?->role);
@@ -20,27 +23,27 @@ class DocumentReviewController extends Controller
     {
         $lecturerId = auth()->id();
         $canManageAll = $this->canManageAll();
-        $prodiFilter = $request->input('prodi');
-        $availableProdis = \App\Models\User::whereNotNull('program_studi')->distinct()->pluck('program_studi');
+        $prodiFilter = $this->kaprodiProdi() ?? $request->input('prodi');
+        $availableProdis = $this->kaprodiProdi()
+            ? collect()
+            : \App\Models\User::whereNotNull('program_studi')->distinct()->pluck('program_studi');
 
-        $documents = FinalProjectDocument::with(['finalProject.student', 'uploader'])
-            ->when($prodiFilter, function ($q) use ($prodiFilter) {
-                $q->whereHas('finalProject.student', function ($sq) use ($prodiFilter) {
-                    $sq->where('program_studi', $prodiFilter);
-                });
-            })
-            ->when(!$canManageAll, function ($q) use ($lecturerId) {
-                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                    $qq->bySupervisor($lecturerId);
-                });
-            })
-            ->when(request('status'), function($q) {
-                $q->where('review_status', request('status'));
-            }, function($q) use ($canManageAll) {
-                if ($canManageAll) {
-                    $q->pendingReview(); // Default to pending for reviewer
-                }
-            })
+        $documents = $this->scopeRelationByProdi(
+            FinalProjectDocument::with(['finalProject.student', 'uploader'])
+                ->when(!$canManageAll, function ($q) use ($lecturerId) {
+                    $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                        $qq->bySupervisor($lecturerId);
+                    });
+                })
+                ->when(request('status'), function($q) {
+                    $q->where('review_status', request('status'));
+                }, function($q) use ($canManageAll) {
+                    if ($canManageAll) {
+                        $q->pendingReview(); // Default to pending for reviewer
+                    }
+                }),
+            $prodiFilter
+        )
             ->orderBy('uploaded_at', 'desc')
             ->paginate(20);
 
@@ -51,11 +54,13 @@ class DocumentReviewController extends Controller
     {
         $lecturerId = auth()->id();
 
-        $document = FinalProjectDocument::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                $qq->bySupervisor($lecturerId);
-            });
-        })->findOrFail($id);
+        $document = $this->scopeRelationByProdi(
+            FinalProjectDocument::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                    $qq->bySupervisor($lecturerId);
+                });
+            })
+        )->findOrFail($id);
 
         if (!Storage::disk('public')->exists($document->file_path)) {
             return back()->with('error', 'File tidak ditemukan.');
@@ -68,10 +73,12 @@ class DocumentReviewController extends Controller
     {
         $lecturerId = auth()->id();
 
-        $project = \App\Models\FinalProject::with('student', 'documents')
-            ->when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-                $q->bySupervisor($lecturerId);
-            })->findOrFail($id);
+        $project = $this->scopeFinalProjectByProdi(
+            \App\Models\FinalProject::with('student', 'documents')
+                ->when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                    $q->bySupervisor($lecturerId);
+                })
+        )->findOrFail($id);
 
         $student = $project->student;
         
@@ -124,11 +131,13 @@ class DocumentReviewController extends Controller
 
         $lecturerId = auth()->id();
 
-        $document = FinalProjectDocument::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                $qq->bySupervisor($lecturerId);
-            });
-        })->findOrFail($id);
+        $document = $this->scopeRelationByProdi(
+            FinalProjectDocument::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                    $qq->bySupervisor($lecturerId);
+                });
+            })
+        )->findOrFail($id);
 
         $request->validate([
             'review_notes' => 'nullable|string',
@@ -151,11 +160,13 @@ class DocumentReviewController extends Controller
 
         $lecturerId = auth()->id();
 
-        $document = FinalProjectDocument::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                $qq->bySupervisor($lecturerId);
-            });
-        })->findOrFail($id);
+        $document = $this->scopeRelationByProdi(
+            FinalProjectDocument::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                    $qq->bySupervisor($lecturerId);
+                });
+            })
+        )->findOrFail($id);
 
         $request->validate([
             'review_notes' => 'required|string',
@@ -178,11 +189,13 @@ class DocumentReviewController extends Controller
 
         $lecturerId = auth()->id();
 
-        $document = FinalProjectDocument::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                $qq->bySupervisor($lecturerId);
-            });
-        })->findOrFail($id);
+        $document = $this->scopeRelationByProdi(
+            FinalProjectDocument::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                    $qq->bySupervisor($lecturerId);
+                });
+            })
+        )->findOrFail($id);
 
         $request->validate([
             'review_notes' => 'required|string',

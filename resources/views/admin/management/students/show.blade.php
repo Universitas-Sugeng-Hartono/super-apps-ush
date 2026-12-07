@@ -48,6 +48,19 @@
                 </div>
             </div>
 
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Dosen Pembimbing Skripsi 1</label>
+                    <input type="text" class="form-control" value="{{ $student->finalProject?->supervisor1?->name ?? '-' }}" disabled>
+                </div>
+
+                <div class="form-group">
+                    <label>Dosen Pembimbing Skripsi 2</label>
+                    <input type="text" class="form-control" value="{{ $student->finalProject?->supervisor2?->name ?? '-' }}" disabled>
+                </div>
+            </div>
+
+            <div class="form-row">
                 <div class="form-group">
                     <label>Jenis Kelamin</label>
                     <input type="text" class="form-control" value="{{ $student->jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan' }}" disabled>

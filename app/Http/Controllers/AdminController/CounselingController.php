@@ -4,8 +4,10 @@ namespace App\Http\Controllers\AdminController;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use App\Models\CardCounseling;
 use App\Models\Counseling;
 use App\Models\Student;
+use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -98,5 +100,79 @@ class CounselingController extends Controller
         $student->save();
 
         return redirect()->back()->with('success', 'Status Edit Data berhasil diubah.');
+    }
+
+    /**
+     * Monitoring log bimbingan PA mahasiswa satu prodi untuk Kaprodi/Superuser.
+     */
+    public function prodiLogs(Request $request)
+    {
+        $role = User::normalizeRole(Auth::user()?->role);
+        abort_unless(in_array($role, ['superadmin', 'masteradmin'], true), 403);
+
+        $userProdi = trim((string) Auth::user()?->program_studi);
+        $lockedProdi = ($role === 'superadmin' && $userProdi !== '') ? $userProdi : null;
+        $prodiFilter = $lockedProdi ?? trim((string) $request->input('prodi'));
+        $dosenId = $request->input('dosen_id');
+        $angkatan = $request->input('angkatan');
+        $search = trim((string) $request->input('search'));
+
+        $logs = CardCounseling::with(['student.dosenPA'])
+            ->whereHas('student', function ($q) use ($prodiFilter, $dosenId, $angkatan, $search) {
+                if ($prodiFilter !== '') {
+                    $q->where('program_studi', $prodiFilter);
+                }
+                if ($dosenId) {
+                    $q->where('id_lecturer', $dosenId);
+                }
+                if ($angkatan) {
+                    $q->where('angkatan', $angkatan);
+                }
+                if ($search !== '') {
+                    $q->where(function ($qs) use ($search) {
+                        $qs->where('nama_lengkap', 'like', "%{$search}%")
+                            ->orWhere('nim', 'like', "%{$search}%");
+                    });
+                }
+            })
+            ->orderByDesc('tanggal')
+            ->orderByDesc('created_at')
+            ->paginate(20)
+            ->withQueryString();
+
+        $dosens = User::query()
+            ->whereIn('role', ['admin', 'superadmin', 'masteradmin', 'dosen', 'kaprodi', 'superuser'])
+            ->when($prodiFilter !== '', fn ($q) => $q->where('program_studi', $prodiFilter))
+            ->orderBy('name')
+            ->get(['id', 'name', 'program_studi']);
+
+        $angkatans = Student::query()
+            ->when($prodiFilter !== '', fn ($q) => $q->where('program_studi', $prodiFilter))
+            ->whereNotNull('angkatan')
+            ->where('angkatan', '!=', '')
+            ->distinct()
+            ->orderByDesc('angkatan')
+            ->pluck('angkatan');
+
+        $prodis = $lockedProdi
+            ? collect()
+            : Student::query()
+                ->whereNotNull('program_studi')
+                ->where('program_studi', '!=', '')
+                ->distinct()
+                ->orderBy('program_studi')
+                ->pluck('program_studi');
+
+        return view('admin.counseling.prodi_logs', compact(
+            'logs',
+            'dosens',
+            'angkatans',
+            'prodis',
+            'prodiFilter',
+            'lockedProdi',
+            'dosenId',
+            'angkatan',
+            'search'
+        ));
     }
 }

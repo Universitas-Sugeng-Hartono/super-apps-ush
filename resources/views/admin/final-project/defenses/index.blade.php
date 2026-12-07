@@ -6,6 +6,7 @@
             <h3>Pendaftaran Seminar Defense - Pending Approval</h3>
             
             <div class="filter-toolbar">
+                @if(($availableProdis ?? collect())->isNotEmpty())
                 <form action="{{ route('admin.final-project.defenses.index') }}" method="GET" class="filter-form">
                     <select name="prodi" class="form-select select2-prodi" onchange="this.form.submit()">
                         <option value="">-- Semua Program Studi --</option>
@@ -14,6 +15,7 @@
                         @endforeach
                     </select>
                 </form>
+                @endif
                 
                 <a href="{{ route('admin.final-project.proposals.bulk-zip', ['prodi' => $prodiFilter ?? null, 'type' => 'final']) }}" class="btn-download-zip">
                     <i class="bi bi-file-earmark-zip"></i> Download ZIP

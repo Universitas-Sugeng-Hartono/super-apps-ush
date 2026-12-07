@@ -123,6 +123,7 @@
                             <th>Counseling</th>
                             <th>Edit Profil</th>
                             <th>Akses SKPI</th>
+                            <th>Akses TA</th>
                             <th>Aksi</th>
                         </tr>
                     </thead>
@@ -182,6 +183,20 @@
                                     </label>
                                     <span class="edit-status" id="skpi-status-{{ $student->id }}">
                                         {{ $student->is_skpi_unlocked ? 'Buka' : 'Kunci' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <label class="toggle-switch">
+                                        <input type="checkbox"
+                                               class="toggle-final-project"
+                                               data-student-id="{{ $student->id }}"
+                                               data-student-name="{{ $student->nama_lengkap }}"
+                                               {{ $student->is_final_project_unlocked ? 'checked' : '' }}
+                                               onchange="toggleStudentFinalProject({{ $student->id }}, this.checked)">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                    <span class="edit-status" id="ta-status-{{ $student->id }}">
+                                        {{ $student->is_final_project_unlocked ? 'Buka' : 'Kunci' }}
                                     </span>
                                 </td>
                                 <td>
@@ -1001,6 +1016,45 @@
                 // Revert toggle jika gagal
                 if (toggleEl) toggleEl.checked = !isChecked;
                 showToast('error', 'Gagal mengubah status akses SKPI.');
+            }
+        })
+        .catch(error => {
+            console.error('Error:', error);
+            if (toggleEl) toggleEl.checked = !isChecked;
+            showToast('error', 'Terjadi kesalahan saat mengubah status.');
+        })
+        .finally(() => {
+            if (toggleEl) toggleEl.disabled = false;
+        });
+    }
+
+    // Toggle akses Tugas Akhir untuk satu mahasiswa
+    function toggleStudentFinalProject(studentId, isChecked) {
+        const statusEl = document.getElementById('ta-status-' + studentId);
+        const toggleEl = document.querySelector(`.toggle-final-project[data-student-id="${studentId}"]`);
+
+        if (toggleEl) toggleEl.disabled = true;
+
+        fetch(`/admin/management/students/${studentId}/toggle-final-project`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            },
+            body: JSON.stringify({
+                is_final_project_unlocked: isChecked ? 1 : 0
+            })
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                statusEl.textContent = isChecked ? 'Buka' : 'Kunci';
+                statusEl.style.color = isChecked ? '#2E7D32' : '#666';
+                statusEl.style.background = isChecked ? '#E8F5E9' : '#F5F5F5';
+                showToast('success', data.message);
+            } else {
+                if (toggleEl) toggleEl.checked = !isChecked;
+                showToast('error', 'Gagal mengubah status akses Tugas Akhir.');
             }
         })
         .catch(error => {

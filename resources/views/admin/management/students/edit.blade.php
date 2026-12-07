@@ -74,6 +74,34 @@
 
                 <div class="form-row">
                     <div class="form-group">
+                        <label>Dosen Pembimbing Skripsi 1 (Opsional)</label>
+                        <select name="supervisor_1_id" class="form-control">
+                            <option value="">-- Belum Ditentukan --</option>
+                            @foreach($supervisors as $supervisor)
+                                <option value="{{ $supervisor->id }}" {{ old('supervisor_1_id', $student->finalProject?->supervisor_1_id) == $supervisor->id ? 'selected' : '' }}>
+                                    {{ $supervisor->name }}{{ $supervisor->program_studi ? ' (' . $supervisor->program_studi . ')' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('supervisor_1_id')<span class="error">{{ $message }}</span>@enderror
+                    </div>
+
+                    <div class="form-group">
+                        <label>Dosen Pembimbing Skripsi 2 (Opsional)</label>
+                        <select name="supervisor_2_id" class="form-control">
+                            <option value="">-- Belum Ditentukan --</option>
+                            @foreach($supervisors as $supervisor)
+                                <option value="{{ $supervisor->id }}" {{ old('supervisor_2_id', $student->finalProject?->supervisor_2_id) == $supervisor->id ? 'selected' : '' }}>
+                                    {{ $supervisor->name }}{{ $supervisor->program_studi ? ' (' . $supervisor->program_studi . ')' : '' }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('supervisor_2_id')<span class="error">{{ $message }}</span>@enderror
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
                         <label>Jenis Kelamin *</label>
                         <select name="jenis_kelamin" class="form-control" required>
                             <option value="L" {{ old('jenis_kelamin', $student->jenis_kelamin) == 'L' ? 'selected' : '' }}>Laki-laki</option>

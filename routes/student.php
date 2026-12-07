@@ -51,7 +51,7 @@ Route::middleware(['student'])->group(function () {
     });
 
     // Final Project (Tugas Akhir)
-    Route::prefix('student/final-project')->name('student.final-project.')->group(function () {
+    Route::middleware(['final_project.unlocked'])->prefix('student/final-project')->name('student.final-project.')->group(function () {
         // Dashboard
         Route::get('/', [\App\Http\Controllers\Student\FinalProjectController::class, 'index'])->name('index');
 

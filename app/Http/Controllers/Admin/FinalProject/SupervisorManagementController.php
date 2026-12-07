@@ -48,11 +48,12 @@ class SupervisorManagementController extends Controller
         $query = FinalProject::with(['student', 'supervisor1', 'supervisor2'])
             ->whereNotNull('title'); // mahasiswa sudah mengajukan judul
 
-        // Kaprodi: hanya prodi sendiri. Superuser: bisa semua, optional filter prodi dari query string.
+        // Kaprodi: otomatis scope ke prodi user jika diisi; jika kosong (atau Superuser), gunakan filter query prodi.
         $role = $this->roleKey();
-        if ($role === 'superadmin') {
+        $userProdi = auth()->user()?->program_studi;
+        if ($role === 'superadmin' && $userProdi) {
             $query = $this->scopeToProdiIfNeeded($query);
-        } elseif ($role === 'masteradmin' && request('prodi')) {
+        } elseif (request('prodi')) {
             $prodi = request('prodi');
             $query->whereHas('student', fn ($q) => $q->where('program_studi', $prodi));
         }
@@ -78,9 +79,10 @@ class SupervisorManagementController extends Controller
         $finalProjects = $query->orderByDesc('created_at')->paginate(20)->withQueryString();
 
         $prodis = collect();
-        if ($role === 'masteradmin') {
+        if ($role === 'masteradmin' || ($role === 'superadmin' && !$userProdi)) {
             $prodis = Student::query()
                 ->whereNotNull('program_studi')
+                ->where('program_studi', '!=', '')
                 ->distinct()
                 ->orderBy('program_studi')
                 ->pluck('program_studi');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\FinalProject;
 
+use App\Http\Controllers\Admin\FinalProject\Concerns\ScopesByProdi;
 use App\Http\Controllers\Controller;
 use App\Models\FinalProjectGuidanceLog;
 use App\Models\User;
@@ -10,6 +11,8 @@ use Illuminate\Support\Facades\Storage;
 
 class GuidanceReviewController extends Controller
 {
+    use ScopesByProdi;
+
     private function canManageAll(): bool
     {
         $role = User::normalizeRole(auth()->user()?->role);
@@ -21,17 +24,19 @@ class GuidanceReviewController extends Controller
         $lecturerId = auth()->id();
         $canManageAll = $this->canManageAll();
         
-        $logs = FinalProjectGuidanceLog::with(['finalProject.student'])
-            ->when(!$canManageAll, function ($q) use ($lecturerId) {
-                $q->where('supervisor_id', $lecturerId);
-            })
-            ->when(request('status'), function($q) {
-                $q->where('status', request('status'));
-            }, function($q) use ($canManageAll) {
-                if (!$canManageAll) {
-                    $q->pending(); // Default to pending for supervisor review
-                }
-            })
+        $logs = $this->scopeRelationByProdi(
+            FinalProjectGuidanceLog::with(['finalProject.student'])
+                ->when(!$canManageAll, function ($q) use ($lecturerId) {
+                    $q->where('supervisor_id', $lecturerId);
+                })
+                ->when(request('status'), function($q) {
+                    $q->where('status', request('status'));
+                }, function($q) use ($canManageAll) {
+                    if (!$canManageAll) {
+                        $q->pending(); // Default to pending for supervisor review
+                    }
+                })
+        )
             ->orderBy('guidance_date', 'desc')
             ->paginate(20);
 
@@ -44,9 +49,11 @@ class GuidanceReviewController extends Controller
 
         $lecturerId = auth()->id();
         
-        $log = FinalProjectGuidanceLog::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->where('supervisor_id', $lecturerId);
-        })->findOrFail($id);
+        $log = $this->scopeRelationByProdi(
+            FinalProjectGuidanceLog::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->where('supervisor_id', $lecturerId);
+            })
+        )->findOrFail($id);
 
         $request->validate([
             'supervisor_feedback' => 'nullable|string',
@@ -68,9 +75,11 @@ class GuidanceReviewController extends Controller
 
         $lecturerId = auth()->id();
         
-        $log = FinalProjectGuidanceLog::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->where('supervisor_id', $lecturerId);
-        })->findOrFail($id);
+        $log = $this->scopeRelationByProdi(
+            FinalProjectGuidanceLog::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->where('supervisor_id', $lecturerId);
+            })
+        )->findOrFail($id);
 
         $request->validate([
             'supervisor_feedback' => 'required|string',
@@ -89,9 +98,11 @@ class GuidanceReviewController extends Controller
     {
         $lecturerId = auth()->id();
         
-        $log = FinalProjectGuidanceLog::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->where('supervisor_id', $lecturerId);
-        })->findOrFail($id);
+        $log = $this->scopeRelationByProdi(
+            FinalProjectGuidanceLog::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->where('supervisor_id', $lecturerId);
+            })
+        )->findOrFail($id);
 
         if (!$log->file_path || !Storage::disk('public')->exists($log->file_path)) {
             return back()->with('error', 'File tidak ditemukan.');
