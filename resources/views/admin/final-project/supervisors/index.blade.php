@@ -39,10 +39,10 @@
                         <option value="assigned" {{ ($status ?? '') === 'assigned' ? 'selected' : '' }}>Sudah Ditentukan</option>
                     </select>
 
-                    @if(($role ?? '') === 'masteradmin')
-                        <select name="prodi" class="filter-select">
+                    @if(($prodis ?? collect())->isNotEmpty())
+                        <select name="prodi" class="filter-select" onchange="this.form.submit()">
                             <option value="">Semua Prodi</option>
-                            @foreach(($prodis ?? collect()) as $p)
+                            @foreach($prodis as $p)
                                 <option value="{{ $p }}" {{ request('prodi') === $p ? 'selected' : '' }}>{{ $p }}</option>
                             @endforeach
                         </select>

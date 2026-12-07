@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\FinalProject;
 
+use App\Http\Controllers\Admin\FinalProject\Concerns\ScopesByProdi;
 use App\Http\Controllers\Controller;
 use App\Helpers\NotificationHelper;
 use App\Models\FinalProject;
@@ -9,11 +10,15 @@ use Illuminate\Http\Request;
 
 class TitleApprovalController extends Controller
 {
+    use ScopesByProdi;
+
     public function index()
     {
-        $pendingTitles = FinalProject::with(['student', 'supervisor1', 'supervisor2'])
-            ->whereNotNull('title')
-            ->whereNull('title_approved_at')
+        $pendingTitles = $this->scopeFinalProjectByProdi(
+            FinalProject::with(['student', 'supervisor1', 'supervisor2'])
+                ->whereNotNull('title')
+                ->whereNull('title_approved_at')
+        )
             ->orderBy('created_at', 'asc')
             ->get();
 
@@ -22,8 +27,9 @@ class TitleApprovalController extends Controller
 
     public function show($id)
     {
-        $finalProject = FinalProject::with(['student', 'supervisor1', 'supervisor2'])
-            ->findOrFail($id);
+        $finalProject = $this->scopeFinalProjectByProdi(
+            FinalProject::with(['student', 'supervisor1', 'supervisor2'])
+        )->findOrFail($id);
 
         return view('admin.final-project.titles.show', compact('finalProject'));
     }
@@ -34,7 +40,7 @@ class TitleApprovalController extends Controller
             'approval_notes' => 'nullable|string',
         ]);
 
-        $finalProject = FinalProject::findOrFail($id);
+        $finalProject = $this->scopeFinalProjectByProdi(FinalProject::query())->findOrFail($id);
         
         $finalProject->update([
             'title_approved_at' => now(),
@@ -61,7 +67,7 @@ class TitleApprovalController extends Controller
             'rejection_notes' => 'required|string',
         ]);
 
-        $finalProject = FinalProject::findOrFail($id);
+        $finalProject = $this->scopeFinalProjectByProdi(FinalProject::query())->findOrFail($id);
         
         $finalProject->update([
             'title' => null,

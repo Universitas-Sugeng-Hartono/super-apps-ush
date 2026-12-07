@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\FinalProject;
 
+use App\Http\Controllers\Admin\FinalProject\Concerns\ScopesByProdi;
 use App\Http\Controllers\Controller;
 use App\Helpers\NotificationHelper;
 use App\Models\FinalProjectDocument;
@@ -13,6 +14,8 @@ use Illuminate\Http\Request;
 
 class ProposalApprovalController extends Controller
 {
+    use ScopesByProdi;
+
     private function canManageAll(): bool
     {
         $role = User::normalizeRole(auth()->user()?->role);
@@ -23,21 +26,21 @@ class ProposalApprovalController extends Controller
     {
         $lecturerId = auth()->id();
         $role = User::normalizeRole(auth()->user()?->role);
-        $prodiFilter = request('prodi');
-        $availableProdis = \App\Models\User::whereNotNull('program_studi')->distinct()->pluck('program_studi');
+        $prodiFilter = $this->kaprodiProdi() ?? request('prodi');
+        $availableProdis = $this->kaprodiProdi()
+            ? collect()
+            : \App\Models\User::whereNotNull('program_studi')->distinct()->pluck('program_studi');
 
-        $proposals = FinalProjectProposal::with(['finalProject.student', 'finalProject.documents'])
-            ->when($prodiFilter, function ($q) use ($prodiFilter) {
-                $q->whereHas('finalProject.student', function ($sq) use ($prodiFilter) {
-                    $sq->where('program_studi', $prodiFilter);
-                });
-            })
-            ->when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                    $qq->bySupervisor($lecturerId);
-                });
-            })
-            ->pending()
+        $proposals = $this->scopeRelationByProdi(
+            FinalProjectProposal::with(['finalProject.student', 'finalProject.documents'])
+                ->when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                    $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                        $qq->bySupervisor($lecturerId);
+                    });
+                })
+                ->pending(),
+            $prodiFilter
+        )
             ->orderBy('registered_at', 'asc')
             ->get();
 
@@ -48,21 +51,23 @@ class ProposalApprovalController extends Controller
     {
         $lecturerId = auth()->id();
         
-        $proposal = FinalProjectProposal::with([
-            'finalProject.student', 
-            'finalProject.supervisor1', 
-            'finalProject.supervisor2',
-            'finalProject.documents' => function($q) {
-                $q->where('document_type', 'proposal');
-            },
-            'finalProject.guidanceLogs' => function($q) use ($lecturerId) {
-                $q->where('supervisor_id', $lecturerId)->approved();
-            }
-        ])->when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                $qq->bySupervisor($lecturerId);
-            });
-        })->findOrFail($id);
+        $proposal = $this->scopeRelationByProdi(
+            FinalProjectProposal::with([
+                'finalProject.student',
+                'finalProject.supervisor1',
+                'finalProject.supervisor2',
+                'finalProject.documents' => function($q) {
+                    $q->where('document_type', 'proposal');
+                },
+                'finalProject.guidanceLogs' => function($q) use ($lecturerId) {
+                    $q->where('supervisor_id', $lecturerId)->approved();
+                }
+            ])->when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                    $qq->bySupervisor($lecturerId);
+                });
+            })
+        )->findOrFail($id);
 
         return view('admin.final-project.proposals.show', compact('proposal'));
     }
@@ -78,35 +83,29 @@ class ProposalApprovalController extends Controller
         $defenses = collect();
 
         if ($type === 'proposal' || $type === 'all') {
-            $proposals = FinalProjectProposal::with(['finalProject.student', 'finalProject.documents'])
-                ->when($prodi, function ($q) use ($prodi) {
-                    $q->whereHas('finalProject.student', function ($sq) use ($prodi) {
-                        $sq->where('program_studi', $prodi);
-                    });
-                })
-                ->when(!$canManageAll, function ($q) use ($lecturerId) {
-                    $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                        $qq->bySupervisor($lecturerId);
-                    });
-                })
-                ->pending()
-                ->get();
+            $proposals = $this->scopeRelationByProdi(
+                FinalProjectProposal::with(['finalProject.student', 'finalProject.documents'])
+                    ->when(!$canManageAll, function ($q) use ($lecturerId) {
+                        $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                            $qq->bySupervisor($lecturerId);
+                        });
+                    })
+                    ->pending(),
+                $prodi
+            )->get();
         }
 
         if ($type === 'final' || $type === 'all') {
-            $defenses = FinalProjectDefense::with(['finalProject.student', 'finalProject.documents'])
-                ->when($prodi, function ($q) use ($prodi) {
-                    $q->whereHas('finalProject.student', function ($sq) use ($prodi) {
-                        $sq->where('program_studi', $prodi);
-                    });
-                })
-                ->when(!$canManageAll, function ($q) use ($lecturerId) {
-                    $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                        $qq->bySupervisor($lecturerId);
-                    });
-                })
-                ->pending()
-                ->get();
+            $defenses = $this->scopeRelationByProdi(
+                FinalProjectDefense::with(['finalProject.student', 'finalProject.documents'])
+                    ->when(!$canManageAll, function ($q) use ($lecturerId) {
+                        $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                            $qq->bySupervisor($lecturerId);
+                        });
+                    })
+                    ->pending(),
+                $prodi
+            )->get();
         }
 
         if ($proposals->isEmpty() && $defenses->isEmpty()) {
@@ -174,12 +173,14 @@ class ProposalApprovalController extends Controller
     public function approve(Request $request, $id)
     {
         $lecturerId = auth()->id();
-        
-        $proposal = FinalProjectProposal::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                $qq->bySupervisor($lecturerId);
-            });
-        })->findOrFail($id);
+
+        $proposal = $this->scopeRelationByProdi(
+            FinalProjectProposal::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                    $qq->bySupervisor($lecturerId);
+                });
+            })
+        )->findOrFail($id);
 
         $rules = [
             'approval_notes' => 'nullable|string',
@@ -264,20 +265,17 @@ class ProposalApprovalController extends Controller
             'selected_ids.required' => 'Pilih minimal satu mahasiswa untuk disetujui.'
         ]);
 
-        $proposals = FinalProjectProposal::with(['finalProject.student'])
-            ->whereIn('id', $selectedIds)
-            ->when($prodi, function ($q) use ($prodi) {
-                $q->whereHas('finalProject.student', function ($sq) use ($prodi) {
-                    $sq->where('program_studi', $prodi);
-                });
-            })
-            ->when(!$canManageAll, function ($q) use ($lecturerId) {
-                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                    $qq->bySupervisor($lecturerId);
-                });
-            })
-            ->pending()
-            ->get();
+        $proposals = $this->scopeRelationByProdi(
+            FinalProjectProposal::with(['finalProject.student'])
+                ->whereIn('id', $selectedIds)
+                ->when(!$canManageAll, function ($q) use ($lecturerId) {
+                    $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                        $qq->bySupervisor($lecturerId);
+                    });
+                })
+                ->pending(),
+            $prodi
+        )->get();
 
         if ($proposals->isEmpty()) {
             return redirect()->back()->with('error', 'Tidak ada data pengajuan Sempro valid yang dipilih untuk disetujui.');
@@ -339,12 +337,14 @@ class ProposalApprovalController extends Controller
     public function reject(Request $request, $id)
     {
         $lecturerId = auth()->id();
-        
-        $proposal = FinalProjectProposal::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
-            $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
-                $qq->bySupervisor($lecturerId);
-            });
-        })->findOrFail($id);
+
+        $proposal = $this->scopeRelationByProdi(
+            FinalProjectProposal::when(!$this->canManageAll(), function ($q) use ($lecturerId) {
+                $q->whereHas('finalProject', function ($qq) use ($lecturerId) {
+                    $qq->bySupervisor($lecturerId);
+                });
+            })
+        )->findOrFail($id);
 
         $request->validate([
             'approval_notes' => 'required|string',

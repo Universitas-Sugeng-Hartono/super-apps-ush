@@ -11,7 +11,7 @@
             </div>
             <div class="filters">
                 <form method="GET" action="{{ route('admin.final-project.documents.index') }}" class="filter-form">
-                    @if($canManageAll)
+                    @if($canManageAll && ($availableProdis ?? collect())->isNotEmpty())
                     <select name="prodi" onchange="this.form.submit()" class="filter-select">
                         <option value="">Semua Program Studi</option>
                         @foreach($availableProdis as $prodi)

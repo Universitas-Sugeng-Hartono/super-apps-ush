@@ -140,7 +140,17 @@
                 </a>
             @endforelse
 
-            @if(auth()->user()->role === 'superadmin' || auth()->user()->role === 'masteradmin')
+            @if(in_array(\App\Models\User::normalizeRole(auth()->user()?->role), ['superadmin', 'masteradmin'], true))
+            <!-- Log Bimbingan PA Prodi -->
+            <a href="{{ route('admin.counseling.prodiLogs') }}" class="menu-card">
+                <div class="menu-icon" style="background: linear-gradient(135deg, #009688, #4DB6AC);">
+                    <i class="bi bi-journal-check"></i>
+                </div>
+                <h5>Log Bimbingan PA</h5>
+                <p>Pantau log bimbingan PA mahasiswa per dosen & prodi</p>
+                <span class="status-badge active">Aktif</span>
+            </a>
+
             <!-- Management Menu (Static - untuk akses ke menu management) -->
             <a href="{{ route('admin.management.menus.index') }}" class="menu-card">
                 <div class="menu-icon" style="background: linear-gradient(135deg, #607D8B, #90A4AE);">

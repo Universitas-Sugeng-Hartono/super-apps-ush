@@ -4,6 +4,7 @@ namespace App\Http\Controllers\AdminController;
 
 use Illuminate\Http\Request;
 use App\Models\Student;
+use App\Models\FinalProject;
 use App\Models\StudyProgram;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,21 @@ use App\Services\SiakadSyncService;
 
 class StudentsAdminController extends Controller
 {
+    private function authorizeProdiAccess(?string $targetProdi): void
+    {
+        $role = User::normalizeRole(auth()->user()?->role);
+        if ($role !== 'superadmin') {
+            return;
+        }
+
+        $userProdi = trim((string) auth()->user()?->program_studi);
+        if ($userProdi === '') {
+            return;
+        }
+
+        abort_if(trim((string) $targetProdi) !== $userProdi, 403, 'Anda hanya dapat mengakses data program studi Anda.');
+    }
+
     /**
      * Display a listing of students by lecturer.
      */
@@ -315,6 +331,7 @@ class StudentsAdminController extends Controller
     public function showCardByLecture($student_id)
     {
         $student = Student::with(['dosenPA', 'counselings'])->findOrFail($student_id);
+        $this->authorizeProdiAccess($student->program_studi);
 
 
         $history = $student->counselings()
@@ -343,6 +360,8 @@ class StudentsAdminController extends Controller
             return redirect()->back()->with('error', 'Dosen tidak ditemukan atau bukan dosen pembimbing.');
         }
 
+        $this->authorizeProdiAccess($dosen->program_studi);
+
         $angkatan = Student::where('id_lecturer', $id)
             ->select('angkatan', DB::raw('count(*) as total'))
             ->groupBy('angkatan')
@@ -358,6 +377,7 @@ class StudentsAdminController extends Controller
     public function getStudentsByBatchLecturer(Request $request, $batch, $id)
     {
         $dosen = User::findOrFail($id);
+        $this->authorizeProdiAccess($dosen->program_studi);
         $search = $request->input('search');
 
 
@@ -389,7 +409,8 @@ class StudentsAdminController extends Controller
         // Tentukan view berdasarkan route
         if (request()->routeIs('admin.management.students.*')) {
             $lecturers = User::whereIn('role', ['admin', 'superadmin', 'masteradmin'])->orderBy('name', 'asc')->get();
-            return view('admin.management.students.create', compact('lecturers', 'studyPrograms'));
+            $supervisors = $this->getSupervisorOptions();
+            return view('admin.management.students.create', compact('lecturers', 'supervisors', 'studyPrograms'));
         }
 
         return view('admin.students.create', compact('menu', 'studyPrograms'));
@@ -413,6 +434,8 @@ class StudentsAdminController extends Controller
             'email'     => 'nullable|email|max:100|unique:students,email',
             'phone'     => 'nullable|string|max:15',
             'id_lecturer' => 'nullable|exists:users,id',
+            'supervisor_1_id' => 'nullable|exists:users,id',
+            'supervisor_2_id' => 'nullable|exists:users,id|different:supervisor_1_id',
         ], [
             'full_name.required' => 'Full name cannot be empty.',
             'nim.required'       => 'NIM cannot be empty.',
@@ -460,10 +483,14 @@ class StudentsAdminController extends Controller
             'tanggal_masuk'    => $rawMonth ? $rawMonth . '-01' : null,
         ];
 
-        Student::create($studentData);
+        $student = Student::create($studentData);
 
-        // Redirect berdasarkan route yang dipanggil
         if (request()->routeIs('admin.management.students.*')) {
+            $this->syncFinalProjectSupervisors(
+                $student,
+                $request->filled('supervisor_1_id') ? (int) $request->supervisor_1_id : null,
+                $request->filled('supervisor_2_id') ? (int) $request->supervisor_2_id : null
+            );
             return redirect()->route('admin.management.students.index')->with('success', 'Mahasiswa berhasil ditambahkan.');
         }
 
@@ -476,7 +503,7 @@ class StudentsAdminController extends Controller
      */
     public function show($id)
     {
-        $student = Student::with('dosenPA')->findOrFail($id);
+        $student = Student::with(['dosenPA', 'finalProject.supervisor1', 'finalProject.supervisor2'])->findOrFail($id);
 
         if (request()->routeIs('admin.management.students.*')) {
             return view('admin.management.students.show', compact('student'));
@@ -491,14 +518,15 @@ class StudentsAdminController extends Controller
      */
     public function edit($id)
     {
-        $student = Student::findOrFail($id);
+        $student = Student::with('finalProject')->findOrFail($id);
         $menu = 'Edit ' . $student->nama_lengkap;
         $studyPrograms = StudyProgram::where('is_active', true)->orderBy('order')->get();
 
         // Tentukan view berdasarkan route
         if (request()->routeIs('admin.management.students.*')) {
             $lecturers = User::whereIn('role', ['admin', 'superadmin', 'masteradmin'])->orderBy('name', 'asc')->get();
-            return view('admin.management.students.edit', compact('student', 'menu', 'studyPrograms', 'lecturers'));
+            $supervisors = $this->getSupervisorOptions();
+            return view('admin.management.students.edit', compact('student', 'menu', 'studyPrograms', 'lecturers', 'supervisors'));
         }
 
         return view('admin.students.edit', compact('student', 'menu', 'studyPrograms'));
@@ -521,6 +549,8 @@ class StudentsAdminController extends Controller
             'no_telepon'   => 'nullable|string|max:15',
             'notes'        => 'nullable|string|max:1000',
             'id_lecturer'  => 'nullable|exists:users,id',
+            'supervisor_1_id' => 'nullable|exists:users,id',
+            'supervisor_2_id' => 'nullable|exists:users,id|different:supervisor_1_id',
         ]);
 
         if ($validator->fails()) {
@@ -551,11 +581,18 @@ class StudentsAdminController extends Controller
             unset($studentData['id_lecturer']);
         }
 
-        $student = Student::findOrFail($id);
+        unset($studentData['supervisor_1_id'], $studentData['supervisor_2_id']);
+
+        $student = Student::with('finalProject')->findOrFail($id);
         $student->update($studentData);
 
         // Redirect berdasarkan route yang dipanggil
         if (request()->routeIs('admin.management.students.*')) {
+            $this->syncFinalProjectSupervisors(
+                $student,
+                $request->filled('supervisor_1_id') ? (int) $request->supervisor_1_id : null,
+                $request->filled('supervisor_2_id') ? (int) $request->supervisor_2_id : null
+            );
             $redirectUrl = session('management_students_url', route('admin.management.students.index'));
             return redirect($redirectUrl)
                 ->with('success', 'Data mahasiswa berhasil diperbarui!');
@@ -567,8 +604,9 @@ class StudentsAdminController extends Controller
     // Show edit counseling card form
      public function editcard($id)
     {
-        $row = CardCounseling::findOrFail($id);
+        $row = CardCounseling::with('student')->findOrFail($id);
         $student = $row->student;
+        $this->authorizeProdiAccess($student?->program_studi);
         $allCourses = Course::orderBy('code_prefix')->orderBy('code_number')->get();
 
         return view('admin.counseling.card_counseling_edit', compact('row', 'student', 'allCourses'));
@@ -576,7 +614,8 @@ class StudentsAdminController extends Controller
     // Update counseling card
     public function updatecard(Request $request, $id)
     {
-        $row = CardCounseling::findOrFail($id);
+        $row = CardCounseling::with('student')->findOrFail($id);
+        $this->authorizeProdiAccess($row->student?->program_studi);
 
        $validator = Validator::make(
         $request->all(),
@@ -728,6 +767,29 @@ class StudentsAdminController extends Controller
     }
 
     /**
+     * Toggle is_final_project_unlocked untuk satu mahasiswa
+     */
+    public function toggleFinalProjectAkses(Request $request, $id)
+    {
+        $student = Student::findOrFail($id);
+
+        if ($request->has('is_final_project_unlocked')) {
+            $student->is_final_project_unlocked = $request->boolean('is_final_project_unlocked') ? 1 : 0;
+        } else {
+            $student->is_final_project_unlocked = $student->is_final_project_unlocked ? 0 : 1;
+        }
+
+        $student->save();
+
+        $status = $student->is_final_project_unlocked ? 'dibuka' : 'dikunci';
+        return response()->json([
+            'success' => true,
+            'message' => "Akses Tugas Akhir untuk {$student->nama_lengkap} telah {$status}.",
+            'is_final_project_unlocked' => $student->is_final_project_unlocked
+        ]);
+    }
+
+    /**
      * Toggle is_edited untuk semua mahasiswa
      */
     public function toggleAllEdit(Request $request)
@@ -765,7 +827,8 @@ class StudentsAdminController extends Controller
 
     public function destroycard($id)
     {
-        $card = CardCounseling::findOrFail($id);
+        $card = CardCounseling::with('student')->findOrFail($id);
+        $this->authorizeProdiAccess($card->student?->program_studi);
         $card->delete();
 
         return redirect()->back()
@@ -841,5 +904,44 @@ class StudentsAdminController extends Controller
             return redirect()->route('admin.management.students.index')
                 ->with('error', 'Gagal memperbarui Semester & IPK dari Siakad: ' . $e->getMessage());
         }
+    }
+
+    private function getSupervisorOptions()
+    {
+        return User::whereIn('role', ['admin', 'superadmin', 'masteradmin', 'dosen', 'kaprodi', 'superuser'])
+            ->orderBy('name', 'asc')
+            ->get();
+    }
+
+    private function syncFinalProjectSupervisors(Student $student, ?int $supervisor1Id, ?int $supervisor2Id): void
+    {
+        $finalProject = $student->finalProject;
+
+        if ($supervisor1Id === null && $supervisor2Id === null) {
+            if ($finalProject) {
+                $finalProject->update([
+                    'supervisor_1_id' => null,
+                    'supervisor_2_id' => null,
+                ]);
+            }
+            return;
+        }
+
+        if ($finalProject) {
+            $finalProject->update([
+                'supervisor_1_id' => $supervisor1Id,
+                'supervisor_2_id' => $supervisor2Id,
+            ]);
+            return;
+        }
+
+        FinalProject::create([
+            'student_id' => $student->id,
+            'supervisor_1_id' => $supervisor1Id,
+            'supervisor_2_id' => $supervisor2Id,
+            'status' => 'proposal',
+            'progress_percentage' => 0,
+            'started_at' => now(),
+        ]);
     }
 }

@@ -50,6 +50,7 @@ Route::middleware(['auth', 'role:superadmin,masteradmin'])->group(function () {
         Route::get('/{id}/reset-password', 'resetpassword')->name('reset-password');
         Route::post('/{id}/toggle-edit', 'toggleEdit')->name('toggle-edit');
         Route::post('/{id}/toggle-skpi', 'toggleSkpiAkses')->name('toggle-skpi');
+        Route::post('/{id}/toggle-final-project', 'toggleFinalProjectAkses')->name('toggle-final-project');
         Route::post('/toggle-all-edit', 'toggleAllEdit')->name('toggle-all-edit');
     });
 
@@ -83,6 +84,10 @@ Route::middleware(['auth', 'role:superadmin,masteradmin'])->group(function () {
             Route::get('/main', 'indexMain')->name('main');
             Route::get('/create', 'create')->name('create');
         });
+
+    // Monitoring Log Bimbingan PA Prodi (khusus Kaprodi/Superuser)
+    Route::get('/admin/counseling/prodi-logs', [CounselingController::class, 'prodiLogs'])
+        ->name('admin.counseling.prodiLogs');
 });
 
 // Akses Bersama SKPI - Index/Dashboard Kelulusan

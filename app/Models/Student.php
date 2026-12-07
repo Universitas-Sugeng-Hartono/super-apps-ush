@@ -62,6 +62,7 @@ class Student extends Authenticatable
         'semester',
         'is_edited',
         'is_skpi_unlocked',
+        'is_final_project_unlocked',
     ];
 
     /*
@@ -77,6 +78,8 @@ class Student extends Authenticatable
         'semester_ipk_history' => 'array',
         'is_edited' => 'boolean',
         'is_counseling' => 'boolean',
+        'is_skpi_unlocked' => 'boolean',
+        'is_final_project_unlocked' => 'boolean',
         'tanggal_lahir' => 'date',
         'tanggal_masuk' => 'datetime',
         'tanggal_lulus' => 'datetime',

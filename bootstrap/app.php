@@ -20,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'superadmin' => \App\Http\Middleware\IsSuperAdmin::class,
             'masteradmin' => \App\Http\Middleware\IsMasterAdmin::class,
             'student' => \App\Http\Middleware\EnsureStudentAuthenticated::class,
+            'final_project.unlocked' => \App\Http\Middleware\EnsureFinalProjectUnlocked::class,
             'role' => \App\Http\Middleware\CheckRole::class,
             'api-key' => \App\Http\Middleware\ApiKeyMiddleware::class,
         ]);

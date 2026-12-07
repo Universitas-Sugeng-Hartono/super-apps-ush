@@ -106,6 +106,22 @@ class StudentsController extends Controller
             $menus->push($fallback);
         }
 
+        $menus = $menus->map(function ($menu) use ($student) {
+            $routeName = $menu->route_name ?? '';
+            $url = (string) ($menu->menu_url ?? '');
+            $isFinalProject = $routeName === 'student.final-project.index'
+                || $url === route('student.final-project.index')
+                || str_starts_with($url, '/student/final-project');
+
+            $menu->is_locked_ta = $isFinalProject && !$student->is_final_project_unlocked;
+            if ($menu->is_locked_ta) {
+                $menu->badge_text = 'Terkunci';
+                $menu->badge_color = 'warning';
+            }
+
+            return $menu;
+        });
+
         if (!$menus->contains(fn($m) => ($m->route_name ?? '') === 'student.personal.achievements.index' || ($m->menu_url ?? '') === route('student.personal.achievements.index'))) {
             $fallback = new \App\Models\MenuItem([
                 'name' => 'POKEMA',
